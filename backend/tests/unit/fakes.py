@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 from anton.application.llm_schemas.character_generation import GeneratedCard, GeneratedCast, GeneratedCharacter
 from anton.domain.models import Cast, CharacterDraft, PlayDocument, StoryBible
+from anton.infrastructure.slm import CallRecorder, ModelCallStats
 
 
 T = TypeVar("T", bound=BaseModel)
@@ -64,6 +65,27 @@ class FakeSLMClient:
 
     async def close(self) -> None:
         """Do nothing; there is no connection to close."""
+
+class RecordingSLMClient(FakeSLMClient):
+    """Return the prepared responses like FakeSLMClient and report every call to a recorder, as Ollama would."""
+
+    def __init__(self, recorder: CallRecorder, *responses: BaseModel) -> None:
+        """Initialize the client with the recorder and the responses it returns, one per response model."""
+        super().__init__(*responses)
+        self.recorder = recorder
+
+    async def generate(self, system_prompt: str, user_prompt: str, response_model: type[T], think: bool) -> T:
+        """Report a call of one second with 100 prompt and 50 generated tokens, then return the response."""
+        self.recorder.record(ModelCallStats(
+            total_seconds=1.0,
+            load_seconds=0.1,
+            prompt_eval_seconds=0.4,
+            eval_seconds=0.5,
+            prompt_tokens=100,
+            generated_tokens=50,
+        ))
+        return await super().generate(system_prompt, user_prompt, response_model, think)
+
 
 class FailingSLMClient:
     """Raise the prepared error on every call."""

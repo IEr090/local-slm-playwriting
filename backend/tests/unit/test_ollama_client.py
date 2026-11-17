@@ -1,12 +1,12 @@
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 from ollama import ResponseError
 
 from anton.application.llm_schemas.character_generation import GeneratedCard
 from anton.errors import SLMResponseError, SLMUnavailableError
-from anton.infrastructure.slm import OllamaClient
+from anton.infrastructure.slm import ModelCallStats, OllamaClient
 from tests.unit.fakes import CARD
 
 
@@ -81,3 +81,44 @@ class OllamaClientCloseTest(IsolatedAsyncioTestCase):
         await client.close()
 
         client.client.close.assert_awaited_once()
+
+
+class OllamaClientMetricsTest(IsolatedAsyncioTestCase):
+    """Test the temperature option and the statistics the client passes to a recorder."""
+
+    def make_client(self, temperature: float | None, recorder: Mock | None) -> OllamaClient:
+        """Create a client whose replaced chat call reports durations in nanoseconds."""
+        client = OllamaClient(model="qwen3:4b", num_ctx=1024, temperature=temperature, recorder=recorder)
+        client.client.chat = AsyncMock(return_value=SimpleNamespace(
+            message=SimpleNamespace(content=CARD.model_dump_json()),
+            total_duration=3_000_000_000,
+            load_duration=500_000_000,
+            prompt_eval_count=120,
+            prompt_eval_duration=1_000_000_000,
+            eval_count=60,
+            eval_duration=1_500_000_000,
+        ))
+        return client
+
+    async def test_generate_with_recorder_passes_stats_in_seconds(self) -> None:
+        """Pass the durations in seconds and the token counts of the call to the recorder."""
+        recorder = Mock()
+        client = self.make_client(None, recorder)
+
+        await client.generate("system", "user", GeneratedCard, think=False)
+
+        recorder.record.assert_called_once_with(ModelCallStats(
+            total_seconds=3.0, load_seconds=0.5, prompt_eval_seconds=1.0, eval_seconds=1.5,
+            prompt_tokens=120, generated_tokens=60,
+        ))
+
+    async def test_generate_with_temperature_sends_it_in_options(self) -> None:
+        """Send the temperature only when it is set, so the model keeps its own default otherwise."""
+        warm = self.make_client(0.7, None)
+        default = self.make_client(None, None)
+
+        await warm.generate("system", "user", GeneratedCard, think=False)
+        await default.generate("system", "user", GeneratedCard, think=False)
+
+        self.assertEqual(warm.client.chat.call_args.kwargs["options"], {"num_ctx": 1024, "temperature": 0.7})
+        self.assertEqual(default.client.chat.call_args.kwargs["options"], {"num_ctx": 1024})

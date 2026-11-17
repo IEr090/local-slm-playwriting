@@ -8,3 +8,7 @@ __pycache__/
 
 # Saved generations
 backend/data/
+
+# Experiment results
+backend/experiments/output/*
+!backend/experiments/output/.gitkeep

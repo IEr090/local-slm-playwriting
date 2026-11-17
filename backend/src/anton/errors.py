@@ -44,3 +44,12 @@ class StoryOrderError(Exception):
 
 class PdfRenderError(Exception):
     """Represent a play that the PDF renderer could not typeset."""
+
+
+class PromptTableError(Exception):
+    """Represent an input table of an experiment that cannot be run, with every problem found in it."""
+
+    def __init__(self, problems: list[str]) -> None:
+        """Initialize the error with the problems, one sentence each."""
+        super().__init__("\n".join(problems))
+        self.problems = problems
