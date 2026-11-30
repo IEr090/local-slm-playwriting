@@ -1,9 +1,10 @@
 import logging
 from typing import TypeVar
 
-from ollama import AsyncClient, ResponseError
+from ollama import AsyncClient, ChatResponse, ResponseError
 from pydantic import BaseModel, ValidationError
 
+from .call_recorder import CallRecorder, ModelCallStats
 from .client import SLMClient
 from anton.errors import SLMResponseError, SLMUnavailableError
 
@@ -12,15 +13,32 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
 
+# Ollama reports every duration in nanoseconds.
+NANOSECONDS_PER_SECOND = 1_000_000_000
+
 
 class OllamaClient(SLMClient):
     """Implement structured SLM generation with Ollama."""
 
-    def __init__(self, model: str, num_ctx: int, thinking: bool = True) -> None:
-        """Initialize the client with an Ollama model name, its context window size and whether thinking is allowed."""
+    def __init__(
+        self,
+        model: str,
+        num_ctx: int,
+        thinking: bool = True,
+        temperature: float | None = None,
+        recorder: CallRecorder | None = None,
+    ) -> None:
+        """Initialize the client with an Ollama model name, its context window size and whether thinking is allowed.
+
+        Args:
+            temperature: The sampling temperature; None keeps the model's own default.
+            recorder: Receives the statistics of every call, e.g. in an experiment; None in the application.
+        """
         self.model = model
         self.num_ctx = num_ctx
         self.thinking = thinking
+        self.temperature = temperature
+        self.recorder = recorder
         self.client = AsyncClient()
 
     async def generate(
@@ -34,6 +52,10 @@ class OllamaClient(SLMClient):
 
         When thinking is switched off in the settings, the model never thinks, whatever the caller asks.
         """
+        options: dict[str, float] = {"num_ctx": self.num_ctx}
+        if self.temperature is not None:
+            options["temperature"] = self.temperature
+
         try:
             response = await self.client.chat(
                 model=self.model,
@@ -49,7 +71,7 @@ class OllamaClient(SLMClient):
                 ],
                 format=response_model.model_json_schema(),
                 think=think and self.thinking,
-                options={"num_ctx": self.num_ctx},
+                options=options,
             )
         except ConnectionError as error:
             logger.warning("Ollama is not reachable model=%s", self.model)
@@ -57,6 +79,9 @@ class OllamaClient(SLMClient):
         except ResponseError as error:
             logger.warning("Ollama returned an error model=%s status_code=%s", self.model, error.status_code)
             raise SLMResponseError(f"Ollama: {error.error}") from error
+
+        if self.recorder is not None:
+            self.recorder.record(_call_stats(response))
 
         try:
             return response_model.model_validate_json(response.message.content)
@@ -69,3 +94,22 @@ class OllamaClient(SLMClient):
     async def close(self) -> None:
         """Close the connection to the Ollama server."""
         await self.client.close()
+
+
+def _call_stats(response: ChatResponse) -> ModelCallStats:
+    """Take the durations and token counts Ollama reported about a chat call."""
+    return ModelCallStats(
+        total_seconds=_seconds(response.total_duration),
+        load_seconds=_seconds(response.load_duration),
+        prompt_eval_seconds=_seconds(response.prompt_eval_duration),
+        eval_seconds=_seconds(response.eval_duration),
+        prompt_tokens=response.prompt_eval_count or 0,
+        generated_tokens=response.eval_count or 0,
+    )
+
+
+def _seconds(nanoseconds: int | None) -> float:
+    """Turn a duration Ollama reported in nanoseconds into seconds; a missing duration counts as zero."""
+    if nanoseconds is None:
+        return 0.0
+    return nanoseconds / NANOSECONDS_PER_SECOND

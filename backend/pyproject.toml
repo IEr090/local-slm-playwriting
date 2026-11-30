@@ -10,7 +10,12 @@ dependencies = [
     "pydantic-settings>=2.15.0",
     "langgraph>=1.2.15",
     "typst>=0.15.2",
+    "openpyxl>=3.1.5",
+    "httpx>=0.28.1",
 ]
+
+[project.scripts]
+anton-experiment = "anton.experiments.cli:main"
 
 [build-system]
 requires = ["setuptools>=61"]
