@@ -52,10 +52,9 @@ class StructureTarget:
         return None
 
     def generate_input(self, source: dict[str, str]) -> str:
-        """Give the model the outline, the act, the acts before it, the places and the cast."""
+        """Give the model the whole play, the act to build, and the places."""
         sections = [
-            ("outline", "OUTLINE"), ("act", "ACT"), ("earlier_acts", "EARLIER ACTS"),
-            ("places", "PLACES"), ("cast", "CAST"),
+            ("play", "PLAY"), ("act", "ACT"), ("places", "PLACES"),
         ]
         blocks = []
         for key, title in sections:

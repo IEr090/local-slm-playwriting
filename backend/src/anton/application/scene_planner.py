@@ -34,10 +34,12 @@ class ScenePlanner:
         characters: list[dict],
         language: str = "English",
         scenes_in_act: int = 0,
+        play: dict | None = None,
     ) -> GeneratedScenePlan:
         """Plan the scene from the act, the approved scenes before it, its place and the characters on stage."""
         user_prompt = json.dumps(
             {
+                "play": play or {},
                 "act_summary": act_summary,
                 "earlier_scenes": [item.model_dump() for item in earlier_scenes],
                 "scene": scene.model_dump(exclude={"place_notes"}),

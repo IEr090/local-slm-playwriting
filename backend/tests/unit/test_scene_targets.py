@@ -42,12 +42,12 @@ class StructureTargetTest(TestCase):
         })
 
     def test_builds_input_from_sections(self) -> None:
-        """Put the outline, the act, the earlier acts, the places and the cast under their headings."""
-        source = {"outline": "O", "act": "A", "earlier_acts": "E", "places": "P", "cast": "C"}
+        """Put the play, the act and the places under their headings."""
+        source = {"play": "L", "act": "A", "places": "P"}
 
         self.assertEqual(
             StructureTarget().generate_input(source),
-            "# OUTLINE\n\nO\n\n# ACT\n\nA\n\n# EARLIER ACTS\n\nE\n\n# PLACES\n\nP\n\n# CAST\n\nC\n\n# LANGUAGE\n\nEnglish",
+            "# PLAY\n\nL\n\n# ACT\n\nA\n\n# PLACES\n\nP\n\n# LANGUAGE\n\nEnglish",
         )
 
 

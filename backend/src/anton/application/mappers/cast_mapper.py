@@ -1,25 +1,10 @@
-import json
-
 from anton.domain.models import Cast, Scene
 
 
-OUTLINE_CAST_FIELDS = {
-    "name", "surname", "age", "occupation_social_role",
-    "dramatic_role", "goal", "internal_conflict",
-}
-ACT_CAST_FIELDS = {"name", "surname", "dramatic_role", "goal"}
 PLAN_CHARACTER_FIELDS = {
     "name", "surname", "age", "personality",
     "goal", "motivation", "fear_weakness", "internal_conflict",
 }
-
-
-def cast_json(cast: Cast, fields: set[str]) -> str:
-    """Write the given fields of every character as a JSON array."""
-    characters = []
-    for character in cast.characters:
-        characters.append(character.model_dump(include=fields))
-    return json.dumps(characters, ensure_ascii=False, indent=2)
 
 
 def on_stage_profiles(cast: Cast, scene: Scene, act_number: int) -> list[dict]:

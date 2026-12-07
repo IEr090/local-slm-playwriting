@@ -8,7 +8,8 @@ from anton.application.agents.act_chat import ActChat, act_thread
 from anton.application.agents.chat_edit_agent import ChatEditAgent, ChatMessage
 from anton.application.agents.scene_targets import SceneBoard
 from anton.application.language import play_language
-from anton.application.mappers.cast_mapper import ACT_CAST_FIELDS, cast_json, on_stage_profiles
+from anton.application.mappers.cast_mapper import on_stage_profiles
+from anton.application.mappers.play_context import play_context
 from anton.application.mappers.scene_mapper import add_new_places, full_name, to_scene_plans, to_scene_views, to_scenes
 from anton.application.scene_planner import ScenePlanner
 from anton.application.story_lookup import find_place, find_scene, load_cast, load_story
@@ -23,8 +24,6 @@ from anton.infrastructure.storage import CastRepository, StoryRepository
 
 
 logger = logging.getLogger(__name__)
-
-OUTLINE_FIELDS = {"premise", "genre", "tone", "time_and_world", "central_conflict"}
 
 
 class SceneRevision(BaseModel):
@@ -73,20 +72,14 @@ class SceneService:
         act = require_structure_draft(story, number)
         cast = load_cast(self.cast_repository)
 
-        earlier_acts = []
-        for earlier_act in story.acts:
-            if earlier_act.number < number:
-                earlier_acts.append(earlier_act.model_dump(include={"number", "summary"}))
         places = []
         for place in story.places:
             places.append(place.model_dump(include={"name", "description"}))
 
         board = await self.chat.structure.generate(act_thread(number), {
-            "outline": story.outline.model_dump_json(include=OUTLINE_FIELDS, indent=2),
+            "play": _json(play_context(story, cast)),
             "act": act.model_dump_json(include={"number", "dramatic_function", "summary"}, indent=2),
-            "earlier_acts": _json(earlier_acts),
             "places": _json(places),
-            "cast": cast_json(cast, ACT_CAST_FIELDS),
             "language": play_language(story.user_input),
         })
 
@@ -151,6 +144,7 @@ class SceneService:
             characters=on_stage_profiles(cast, scene, number),
             language=play_language(story.user_input),
             scenes_in_act=len(act.scenes),
+            play=play_context(story, cast),
         )
 
         story = load_story(self.story_repository)
@@ -226,6 +220,7 @@ class SceneService:
         board = SceneBoard(scenes=to_scene_views(plans, story.places, cast.characters))
 
         result = await agent.send(act_thread(act.number), board, message, context={
+            "play": play_context(story, cast),
             "act_summary": act.summary,
             "places": [place.model_dump(include={"name", "description"}) for place in story.places],
             "characters": [full_name(character) for character in cast.characters],

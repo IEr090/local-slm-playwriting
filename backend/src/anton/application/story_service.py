@@ -1,9 +1,10 @@
+import json
 import logging
 
 from anton.application.agents.act_chat import ActChat
 from anton.application.agents.chat_edit_agent import ChatEditAgent, ChatEditResult, ChatMessage
 from anton.application.language import play_language
-from anton.application.mappers.cast_mapper import ACT_CAST_FIELDS, OUTLINE_CAST_FIELDS, cast_json
+from anton.application.mappers.play_context import play_context
 from anton.application.story_lookup import find_act, load_cast, load_story
 from anton.application.validators.story_order import require_acts_not_approved, require_outline_open
 from anton.domain.models import Act, ActSummary, DramaticFunction, Outline, StoryBible
@@ -58,12 +59,13 @@ class StoryService:
         logger.debug("Generating outline")
         story = self.get_story()
         require_outline_open(story)
+        cast = load_cast(self.cast_repository)
 
         outline = await self.outline_agent.generate(
             OUTLINE_THREAD,
             {
                 "idea": story.user_input,
-                "cast": cast_json(load_cast(self.cast_repository), OUTLINE_CAST_FIELDS),
+                "cast": json.dumps(play_context(story, cast)["cast"], ensure_ascii=False, indent=2),
                 "language": play_language(story.user_input),
             },
         )
@@ -88,8 +90,9 @@ class StoryService:
     async def revise_outline(self, outline: Outline, message: str) -> ChatEditResult[Outline]:
         """Send the user's message with the outline from their form to the outline agent; nothing is saved."""
         logger.debug("Revising outline message_length=%s", len(message))
-        self._get_story_with_outline()
-        return await self.outline_agent.send(OUTLINE_THREAD, outline, message)
+        story = self._get_story_with_outline()
+        context = {"play": play_context(story, load_cast(self.cast_repository))}
+        return await self.outline_agent.send(OUTLINE_THREAD, outline, message, context=context)
 
     async def outline_history(self) -> list[ChatMessage]:
         """Return the chat history with the outline agent."""
@@ -101,12 +104,13 @@ class StoryService:
         logger.debug("Generating acts")
         story = self._get_story_with_outline()
         require_acts_not_approved(story)
+        cast = load_cast(self.cast_repository)
 
         summaries = await self.acts_agent.generate(
             ACTS_THREAD,
             {
                 "outline": story.outline.model_dump_json(indent=2),
-                "cast": cast_json(load_cast(self.cast_repository), ACT_CAST_FIELDS),
+                "cast": json.dumps(play_context(story, cast)["cast"], ensure_ascii=False, indent=2),
                 "language": play_language(story.user_input),
             },
         )
@@ -134,7 +138,7 @@ class StoryService:
         """Send the user's message with the acts from their form to the acts agent; nothing is saved."""
         logger.debug("Revising acts message_length=%s", len(message))
         story = self._get_story_with_acts()
-        return await self.acts_agent.send(ACTS_THREAD, acts, message, context={"synopsis": story.outline.synopsis})
+        return await self.acts_agent.send(ACTS_THREAD, acts, message, context={"play": play_context(story, load_cast(self.cast_repository))})
 
     async def acts_history(self) -> list[ChatMessage]:
         """Return the chat history with the acts agent."""

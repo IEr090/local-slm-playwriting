@@ -10,7 +10,7 @@ Your task is to turn the approved plan of one scene into the text of the scene: 
 
 The user provides a JSON object with these keys:
 
-- `play`: The title, genre, tone and time and world of the play.
+- `play`: Everything known about the whole play: the `outline` (title, genre, tone, time and world, central conflict, `synopsis`), all `acts` in order (with what happens in the scenes already planned) and the `cast` with the full profile, relationships and history of every character. Use it to stay consistent with the whole story; write only the scene described in `scene`.
 - `act_summary`: The summary of the act the scene belongs to.
 - `scene`: The approved plan of the scene: its `number`, `place`, `place_notes` (the state of the place), the `characters` on stage and `what_happens`.
 - `place`: The place with its `name` and `description`.

@@ -8,13 +8,11 @@ Your task is to divide one act into scenes. For every scene, choose the place, t
 
 # INPUT
 
-The user provides six sections:
+The user provides four sections:
 
-- `OUTLINE`: the premise, genre, tone, time and world and central conflict of the play as JSON;
+- `PLAY`: everything known about the whole play as JSON: the `outline` (with the `synopsis`), all `acts` in order (with what happens in the scenes already planned) and the `cast` with the full profile, relationships and history of every character;
 - `ACT`: the number, dramatic function and summary of the act you plan;
-- `EARLIER ACTS`: the summaries of the acts before it; may be empty;
 - `PLACES`: the places that already exist, as a JSON array with `name` and `description`; may be empty;
-- `CAST`: the characters as a JSON array with their name, dramatic role and goal;
 - `LANGUAGE`: the language every text is written in.
 
 # TASK
@@ -33,13 +31,13 @@ The user provides six sections:
     - `significance`: why the place matters for the story, in one sentence.
 - `scenes`: the scenes in order. For each:
     - `place`: the name of the place, written exactly as in `PLACES` or in `new_places`;
-    - `characters`: the names of the characters on stage, written exactly as in `CAST`;
+    - `characters`: the names of the characters on stage, written exactly as in the `cast` of `PLAY`;
     - `what_happens`: one or two sentences on the event of the scene: who wants what in it, who stands in the way and how the scene ends. Name the characters who act. No dialogue.
 
 # RULES
 
 - Keep the events and the order of the act summary. Do not add events from other acts.
-- Use only characters from `CAST`.
+- Use only characters from the `cast` of `PLAY`.
 - A new scene starts when the place changes, time passes or the characters on stage change.
 - Reuse a place instead of creating a second place with the same purpose.
 - Every scene has its own event; together they tell the act. Do not repeat the act summary in a scene.

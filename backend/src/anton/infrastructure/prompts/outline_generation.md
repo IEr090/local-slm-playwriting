@@ -11,7 +11,7 @@ Your task is to write a short outline of the whole play from the user's idea and
 The user provides three sections:
 
 - `IDEA`: the user's initial idea of the play, in their own words;
-- `CAST`: the approved characters as a JSON array with their name, surname, age, occupation, dramatic role, goal and internal conflict;
+- `CAST`: the approved characters as a JSON array with their full profile and relationships;
 - `LANGUAGE`: the language every text field is written in.
 
 # OUTLINE FIELDS
