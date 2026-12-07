@@ -95,6 +95,11 @@ def select_run(runs: list[RunSettings], run_id: str) -> list[RunSettings]:
     raise ValueError(f"There is no run {run_id}. Existing runs: {existing_ids}.")
 
 
+def limit_runs(runs: list[RunSettings], count: int) -> list[RunSettings]:
+    """Return the first runs of the plan, at most the given count."""
+    return runs[:count]
+
+
 class ExperimentRunner:
     """Run every planned play one after another and save the results after each of them."""
 
