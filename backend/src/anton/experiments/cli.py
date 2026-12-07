@@ -13,6 +13,7 @@ from anton.experiments.experiment_runner import (
     OllamaClientFactory,
     new_experiment_id,
     plan_runs,
+    select_run,
 )
 from anton.experiments.prompt_table import read_prompt_table
 from anton.infrastructure.config import Settings
@@ -44,6 +45,12 @@ def main() -> None:
 
     settings = Settings()
     runs = plan_runs(rows, settings)
+    if arguments.run_id is not None:
+        try:
+            runs = select_run(runs, arguments.run_id)
+        except ValueError as error:
+            logger.error("%s", error)
+            sys.exit(EXIT_INVALID_TABLE)
     output_dir: Path = arguments.output_dir
     experiment_id = new_experiment_id()
     runner = ExperimentRunner(
@@ -69,6 +76,11 @@ def _parse_arguments() -> argparse.Namespace:
         description="Generate whole plays from the prompts of an .xlsx table and record metrics of every run.",
     )
     parser.add_argument("prompts", type=Path, help="The input table, e.g. experiments/input/prompts.xlsx.")
+    parser.add_argument(
+        "--run-id",
+        default=None,
+        help="Run only this one run of the table, e.g. run_003 (ids are numbered by the order of the runs).",
+    )
     parser.add_argument(
         "--output-dir",
         type=Path,

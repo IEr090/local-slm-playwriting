@@ -44,6 +44,18 @@ uv run python -m unittest discover -s tests/integration -t .  # needs Ollama; th
 
 The integration tests generate a cast and then the whole first act (outline, acts, scenes, text and character histories), so they take several minutes. Run one of them with, for example, `uv run python -m unittest tests.integration.test_story_generation`.
 
+## Experiments
+
+Generate whole plays from the prompts of an `.xlsx` table and record metrics of every run. From the `backend/` directory (needs Ollama):
+
+```sh
+uv run anton-experiment experiments/input/prompts.xlsx                    # run every row of the table
+uv run anton-experiment experiments/input/prompts.xlsx --run-id run_003   # run only one run
+uv run anton-experiment experiments/input/prompts.xlsx --output-dir out   # write the results to another folder
+```
+
+The table has the columns `prompt` (required), `model`, `num_ctx`, `temperature` and `repeats`; an empty cell means the default. Runs are numbered `run_001`, `run_002`, ... in the order of the rows, a row with `repeats` > 1 gives several runs. `--run-id` takes such a number; an unknown id prints the existing ones. Every experiment gets its own folder in `experiments/output/` with `results.xlsx` and one folder per run; the runs of all experiments are also appended to `experiments/output/journal.xlsx`. Ctrl+C stops the experiment and keeps the finished runs.
+
 ## API
 
 Full API documentation: http://localhost:8000/docs

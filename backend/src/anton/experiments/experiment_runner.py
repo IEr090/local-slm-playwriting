@@ -80,6 +80,21 @@ def plan_runs(rows: list[PromptRow], settings: Settings) -> list[RunSettings]:
     return runs
 
 
+def select_run(runs: list[RunSettings], run_id: str) -> list[RunSettings]:
+    """Return only the planned run with the given id, keeping its id.
+
+    Raises:
+        ValueError: When no planned run has this id; the message lists the existing ids.
+    """
+    for settings in runs:
+        if settings.run_id == run_id:
+            return [settings]
+
+    existing_ids = ", ".join(settings.run_id for settings in runs)
+    logger.warning("Run id is not planned run_id=%s", run_id)
+    raise ValueError(f"There is no run {run_id}. Existing runs: {existing_ids}.")
+
+
 class ExperimentRunner:
     """Run every planned play one after another and save the results after each of them."""
 
