@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 from anton.application.agents.act_chat import ActChat, act_thread
 from anton.application.language import play_language
+from anton.application.mappers.play_context import play_context
 from anton.application.mappers.scene_mapper import full_name, to_scene_views
 from anton.application.mappers.text_mapper import ending, to_history_entries
 from anton.application.mappers.cast_mapper import on_stage_profiles
@@ -17,7 +18,6 @@ from anton.infrastructure.storage import CastRepository, StoryRepository
 
 logger = logging.getLogger(__name__)
 
-PLAY_FIELDS = {"title", "genre", "tone", "time_and_world"}
 # How many speeches and stage directions of the previous scene the next scene continues from.
 ENDING_BLOCKS = 6
 
@@ -57,7 +57,7 @@ class TextService:
         scene_texts = []
         for scene, view in zip(act.scenes, views):
             text = await self.writer.write(
-                play=story.outline.model_dump(include=PLAY_FIELDS),
+                play=play_context(story, cast),
                 act_summary=act.summary,
                 scene=view,
                 place=find_place(story, scene.place_id).model_dump(include={"name", "description"}),
@@ -96,7 +96,8 @@ class TextService:
         story = load_story(self.story_repository)
         act = require_text_draft(story, number)
         _check_scene_numbers(act, scene_texts)
-        context = {"act_summary": act.summary}
+        cast = load_cast(self.cast_repository)
+        context = {"play": play_context(story, cast), "act_summary": act.summary}
         result = await self.chat.text.send(act_thread(number), scene_texts, message, context=context)
         return TextRevision(reply=result.reply, scene_texts=result.data)
 

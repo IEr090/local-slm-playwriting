@@ -11,8 +11,10 @@ from anton.experiments.experiment_runner import (
     RESULTS_FILE,
     ExperimentRunner,
     OllamaClientFactory,
+    limit_runs,
     new_experiment_id,
     plan_runs,
+    select_run,
 )
 from anton.experiments.prompt_table import read_prompt_table
 from anton.infrastructure.config import Settings
@@ -44,6 +46,14 @@ def main() -> None:
 
     settings = Settings()
     runs = plan_runs(rows, settings)
+    if arguments.run_id is not None:
+        try:
+            runs = select_run(runs, arguments.run_id)
+        except ValueError as error:
+            logger.error("%s", error)
+            sys.exit(EXIT_INVALID_TABLE)
+    if arguments.limit is not None:
+        runs = limit_runs(runs, arguments.limit)
     output_dir: Path = arguments.output_dir
     experiment_id = new_experiment_id()
     runner = ExperimentRunner(
@@ -69,6 +79,18 @@ def _parse_arguments() -> argparse.Namespace:
         description="Generate whole plays from the prompts of an .xlsx table and record metrics of every run.",
     )
     parser.add_argument("prompts", type=Path, help="The input table, e.g. experiments/input/prompts.xlsx.")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--run-id",
+        default=None,
+        help="Run only this one run of the table, e.g. run_003 (ids are numbered by the order of the runs).",
+    )
+    selection.add_argument(
+        "--limit",
+        type=_positive_integer,
+        default=None,
+        help="Run only the first N runs of the table, e.g. 3.",
+    )
     parser.add_argument(
         "--output-dir",
         type=Path,
@@ -76,6 +98,17 @@ def _parse_arguments() -> argparse.Namespace:
         help="Where the experiment folder and journal.xlsx are written (default: experiments/output).",
     )
     return parser.parse_args()
+
+
+def _positive_integer(text: str) -> int:
+    """Read a whole number of at least 1 from the command line."""
+    try:
+        number = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number.")
+    if number < 1:
+        raise argparse.ArgumentTypeError("The number must be at least 1.")
+    return number
 
 
 def _configure_logging() -> None:

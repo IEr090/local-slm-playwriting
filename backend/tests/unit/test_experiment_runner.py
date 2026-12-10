@@ -1,10 +1,10 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import IsolatedAsyncioTestCase
+from unittest import IsolatedAsyncioTestCase, TestCase
 
 from openpyxl import load_workbook
 
-from anton.experiments.experiment_runner import ExperimentRunner
+from anton.experiments.experiment_runner import ExperimentRunner, limit_runs, select_run
 from anton.experiments.metrics import PipelineStage, RunStatus
 from tests.unit.experiment_fakes import FakeEnvironment, PreparedClientFactory, make_run_settings
 from tests.unit.fakes import FakePdfRenderer
@@ -71,3 +71,44 @@ class ExperimentRunnerTest(IsolatedAsyncioTestCase):
             ("2026-11-17_11-00-00", "abc123", "run_001", "failed"),
             ("2026-11-17_11-00-00", "abc123", "run_002", "ok"),
         ])
+
+
+class SelectRunTest(TestCase):
+    """Test choosing one run of the plan by its id."""
+
+    def test_select_run_known_id_returns_only_that_run(self) -> None:
+        """Keep the chosen run with its id and drop the others."""
+        runs = [make_run_settings("run_001"), make_run_settings("run_002"), make_run_settings("run_003")]
+
+        selected = select_run(runs, "run_002")
+
+        self.assertEqual([settings.run_id for settings in selected], ["run_002"])
+
+    def test_select_run_unknown_id_raises_error_with_existing_ids(self) -> None:
+        """Refuse an id that is not planned and tell which ids exist."""
+        runs = [make_run_settings("run_001"), make_run_settings("run_002")]
+
+        with self.assertRaises(ValueError) as context:
+            select_run(runs, "run_009")
+
+        self.assertIn("run_001, run_002", str(context.exception))
+
+
+class LimitRunsTest(TestCase):
+    """Test keeping only the first runs of the plan."""
+
+    def test_limit_runs_count_below_plan_returns_first_runs(self) -> None:
+        """Keep the first runs in their order and drop the rest."""
+        runs = [make_run_settings("run_001"), make_run_settings("run_002"), make_run_settings("run_003")]
+
+        limited = limit_runs(runs, 2)
+
+        self.assertEqual([settings.run_id for settings in limited], ["run_001", "run_002"])
+
+    def test_limit_runs_count_above_plan_returns_all_runs(self) -> None:
+        """Keep every run when the limit is larger than the plan."""
+        runs = [make_run_settings("run_001"), make_run_settings("run_002")]
+
+        limited = limit_runs(runs, 10)
+
+        self.assertEqual(len(limited), 2)

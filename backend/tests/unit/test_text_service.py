@@ -199,7 +199,7 @@ class GenerateTextTest(IsolatedAsyncioTestCase):
         self.assertEqual(second["scene"]["number"], 2)
         self.assertEqual(second["place"]["name"], "The keeper's kitchen")
         self.assertEqual([character["name"] for character in second["characters"]], ["Elias"])
-        self.assertEqual(set(first["play"]), {"title", "genre", "tone", "time_and_world"})
+        self.assertEqual(set(first["play"]), {"outline", "acts", "cast"})
         self.assertTrue(client.calls[0]["think"])
 
     async def test_rejects_before_all_scenes_are_approved(self) -> None:

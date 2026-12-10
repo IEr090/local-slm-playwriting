@@ -145,15 +145,15 @@ class GenerateStructureTest(IsolatedAsyncioTestCase):
         self.assertFalse(story.acts[0].summary_changed)
 
     async def test_sends_act_places_and_cast(self) -> None:
-        """Give the model the outline, the act, the earlier acts, the places and the cast."""
+        """Give the model the whole play, the act and the places."""
         await self.service.generate_structure(1)
 
         prompt = self.client.calls[0]["user_prompt"]
-        for heading in ("# OUTLINE", "# ACT", "# EARLIER ACTS", "# PLACES", "# CAST"):
+        for heading in ("# PLAY", "# ACT", "# PLACES"):
             self.assertIn(heading, prompt)
         self.assertIn("The siblings arrive.", prompt)
         self.assertIn("The keeper's kitchen", prompt)
-        self.assertNotIn("synopsis", prompt)
+        self.assertIn("synopsis", prompt)
         self.assertTrue(self.client.calls[0]["think"])
 
     async def test_regenerates_while_draft(self) -> None:

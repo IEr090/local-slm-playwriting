@@ -10,6 +10,7 @@ Your task is to answer the playwright's latest message: propose concrete changes
 
 The user provides a JSON object with these keys:
 
+- `play`: Everything known about the whole play: the `outline` (with the `synopsis`), all `acts` in order (with what happens in the scenes already planned) and the `cast` with the full profile, relationships and history of every character.
 - `act_summary`: The summary of the act.
 - `scene_texts`: The text of every scene of the act. Each has a `scene_number` and a `text` in play format: speeches as `NAME (note): text`, stage directions in parentheses.
 - `history`: The earlier chat, oldest first. Each entry has a `speaker` (`playwright` or `dramaturg`, which is you) and a `text`. It may be empty.

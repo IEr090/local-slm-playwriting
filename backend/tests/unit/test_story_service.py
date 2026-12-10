@@ -8,7 +8,6 @@ from anton.application.agents.scene_targets import SceneBoard
 from anton.application.llm_schemas.act_generation import GeneratedAct, GeneratedActs
 from anton.application.llm_schemas.chat_turn import ChatTurn
 from anton.application.llm_schemas.outline_generation import GeneratedOutline
-from anton.application.mappers.cast_mapper import OUTLINE_CAST_FIELDS
 from anton.application.story_service import StoryService
 from anton.domain.models import Act, ActSummary, Cast, Character, StoryBible
 from anton.errors import ActNotFoundError, CastNotFoundError, StoryNotFoundError, StoryOrderError
@@ -75,7 +74,9 @@ class StartPlayTest(IsolatedAsyncioTestCase):
 
     async def test_forgets_old_chats(self) -> None:
         """Forget the conversations about the outline and the acts of the previous play."""
-        service, *_ = make_service(PROPOSAL, story=StoryBible(outline=make_outline(), acts=make_acts()))
+        service, *_ = make_service(
+            PROPOSAL, story=StoryBible(outline=make_outline(), acts=make_acts()), cast=make_cast(),
+        )
         await service.revise_outline(make_outline(), "Make it darker.")
         await service.revise_acts(summaries(), "Act Two: crueller Margit.")
 
@@ -127,14 +128,13 @@ class GenerateOutlineTest(IsolatedAsyncioTestCase):
         self.assertEqual(self.repository.load(), story)
 
     async def test_sends_input_and_cast_fields(self) -> None:
-        """Give the model the user's input and only the cast fields the outline needs."""
+        """Give the model the user's input and the whole profile of every character."""
         await self.service.generate_outline()
 
         prompt = self.client.calls[0]["user_prompt"]
         self.assertIn(f"# IDEA\n\n{USER_INPUT}", prompt)
         self.assertIn('"goal": "Save the theatre from bankruptcy."', prompt)
-        self.assertNotIn("biography", prompt)
-        self.assertIn("goal", OUTLINE_CAST_FIELDS)
+        self.assertIn('"biography": "Founded the theatre twenty years ago."', prompt)
 
     async def test_writes_outline_again_before_acts(self) -> None:
         """Write the outline anew while no acts are built from it."""
@@ -199,16 +199,24 @@ class ReviseOutlineTest(IsolatedAsyncioTestCase):
     async def test_returns_agent_reply_and_outline_from_form(self) -> None:
         """Answer with the agent's reply and the outline the user sent from the form."""
         form = make_outline().model_copy(update={"title": "The Lamp"})
-        service, *_ = make_service(PROPOSAL, story=StoryBible(outline=make_outline()))
+        service, *_ = make_service(PROPOSAL, story=StoryBible(outline=make_outline()), cast=make_cast())
 
         reply = await service.revise_outline(form, "Make it darker.")
 
         self.assertEqual(reply.reply, PROPOSAL.reply)
         self.assertEqual(reply.data, form)
 
+    async def test_sends_play_context_with_cast(self) -> None:
+        """Give the agent the whole play, the full cast included."""
+        service, client, *_ = make_service(PROPOSAL, story=StoryBible(outline=make_outline()), cast=make_cast())
+
+        await service.revise_outline(make_outline(), "Make it darker.")
+
+        self.assertIn("Founded the theatre twenty years ago.", client.calls[0]["user_prompt"])
+
     async def test_does_not_save(self) -> None:
         """Leave the saved outline unchanged; the user saves it from the form."""
-        service, _, repository, _ = make_service(PROPOSAL, story=StoryBible(outline=make_outline()))
+        service, _, repository, _ = make_service(PROPOSAL, story=StoryBible(outline=make_outline()), cast=make_cast())
 
         await service.revise_outline(make_outline().model_copy(update={"title": "The Lamp"}), "Make it darker.")
 
@@ -217,7 +225,7 @@ class ReviseOutlineTest(IsolatedAsyncioTestCase):
 
     async def test_keeps_history(self) -> None:
         """Return the user's message and the agent's answer as the chat history."""
-        service, *_ = make_service(PROPOSAL, story=StoryBible(outline=make_outline()))
+        service, *_ = make_service(PROPOSAL, story=StoryBible(outline=make_outline()), cast=make_cast())
 
         await service.revise_outline(make_outline(), "Make it darker.")
 
@@ -258,14 +266,14 @@ class GenerateActsTest(IsolatedAsyncioTestCase):
         self.assertEqual(story.acts_built_from_outline, make_outline())
         self.assertFalse(story.outline_changed)
 
-    async def test_sends_outline_and_short_cast(self) -> None:
-        """Give the model the outline and only the names, roles and goals of the cast."""
+    async def test_sends_outline_and_full_cast(self) -> None:
+        """Give the model the outline and the whole profile of every character."""
         await self.service.generate_acts()
 
         prompt = self.client.calls[0]["user_prompt"]
         self.assertIn('"synopsis"', prompt)
         self.assertIn('"dramatic_role": "protagonist"', prompt)
-        self.assertNotIn("internal_conflict", prompt)
+        self.assertIn("internal_conflict", prompt)
 
     async def test_regenerates_before_approval(self) -> None:
         """Replace the acts when they are generated again before they are approved."""
@@ -330,7 +338,9 @@ class ReviseActsTest(IsolatedAsyncioTestCase):
         """Answer with the agent's reply and the acts the user sent from the form."""
         form = summaries()
         form[1].summary = "Margit hides the logbook."
-        service, *_ = make_service(ACTS_PROPOSAL, story=StoryBible(outline=make_outline(), acts=make_acts()))
+        service, *_ = make_service(
+            ACTS_PROPOSAL, story=StoryBible(outline=make_outline(), acts=make_acts()), cast=make_cast(),
+        )
 
         reply = await service.revise_acts(form, "Act Two: crueller Margit.")
 
@@ -339,7 +349,9 @@ class ReviseActsTest(IsolatedAsyncioTestCase):
 
     async def test_sends_saved_synopsis(self) -> None:
         """Give the agent the synopsis of the saved outline."""
-        service, client, *_ = make_service(ACTS_PROPOSAL, story=StoryBible(outline=make_outline(), acts=make_acts()))
+        service, client, *_ = make_service(
+            ACTS_PROPOSAL, story=StoryBible(outline=make_outline(), acts=make_acts()), cast=make_cast(),
+        )
 
         await service.revise_acts(summaries(), "Act Two: crueller Margit.")
 
@@ -347,7 +359,9 @@ class ReviseActsTest(IsolatedAsyncioTestCase):
 
     async def test_does_not_save(self) -> None:
         """Leave the saved acts unchanged; the user saves them from the form."""
-        service, _, repository, _ = make_service(ACTS_PROPOSAL, story=StoryBible(outline=make_outline(), acts=make_acts()))
+        service, _, repository, _ = make_service(
+            ACTS_PROPOSAL, story=StoryBible(outline=make_outline(), acts=make_acts()), cast=make_cast(),
+        )
 
         await service.revise_acts(summaries(), "Act Two: crueller Margit.")
 
@@ -356,7 +370,9 @@ class ReviseActsTest(IsolatedAsyncioTestCase):
 
     async def test_keeps_history(self) -> None:
         """Return the user's message and the agent's answer as the chat history."""
-        service, *_ = make_service(ACTS_PROPOSAL, story=StoryBible(outline=make_outline(), acts=make_acts()))
+        service, *_ = make_service(
+            ACTS_PROPOSAL, story=StoryBible(outline=make_outline(), acts=make_acts()), cast=make_cast(),
+        )
 
         await service.revise_acts(summaries(), "Act Two: crueller Margit.")
 

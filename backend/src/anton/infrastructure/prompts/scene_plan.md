@@ -10,6 +10,7 @@ Your task is to write the detailed plan of one scene: the state of the place and
 
 The user provides a JSON object with these keys:
 
+- `play`: Everything known about the whole play: the `outline` (with the `synopsis`), all `acts` in order (with what happens in the scenes already planned) and the `cast` with the full profile, relationships and history of every character.
 - `act_summary`: The summary of the act the scene belongs to.
 - `earlier_scenes`: The approved plans of the scenes before this one, in order; may be empty.
 - `scene`: The scene to plan, with its `number`, `place`, the `characters` on stage and a short `what_happens`.

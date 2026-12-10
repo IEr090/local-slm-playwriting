@@ -11,7 +11,7 @@ Your task is to read the outline of the play and write a short summary of every 
 The user provides three sections:
 
 - `OUTLINE`: the outline of the play as JSON with the fields `title`, `premise`, `genre`, `tone`, `time_and_world`, `central_conflict` and `synopsis`;
-- `CAST`: the characters as a JSON array with their name, surname, dramatic role and goal;
+- `CAST`: the characters as a JSON array with their full profile, relationships and history;
 - `LANGUAGE`: the language every summary is written in.
 
 # TASK
