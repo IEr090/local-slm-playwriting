@@ -2,7 +2,7 @@ import json
 
 import openpyxl
 
-from play_eval.cli import main
+from play_eval.cli import _build_openai_answer_folder, main
 
 
 def write_run(tmp_path):
@@ -41,3 +41,25 @@ def test_main_without_runs_returns_error_code(tmp_path):
     exit_code = main(["prompts", str(tmp_path)])
 
     assert exit_code == 1
+
+
+def test_main_judge_openai_without_key_returns_error_code(tmp_path, monkeypatch):
+    run_dir = write_run(tmp_path)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    exit_code = main(["judge", str(run_dir), "--client", "openai"])
+
+    assert exit_code == 1
+    assert not (run_dir / "judge_gpt-6-luna").exists()
+
+
+def test_build_openai_answer_folder_default_effort_uses_short_name():
+    folder_name = _build_openai_answer_folder("gpt-6-luna", "low")
+
+    assert folder_name == "judge_gpt-6-luna"
+
+
+def test_build_openai_answer_folder_other_effort_adds_effort_to_name():
+    folder_name = _build_openai_answer_folder("gpt-6-luna", "high")
+
+    assert folder_name == "judge_gpt-6-luna_high"

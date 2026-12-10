@@ -5,6 +5,7 @@ description = "Standalone LLM-judge evaluation of generated plays (DramaBench-st
 requires-python = ">=3.11"
 dependencies = [
     "openpyxl>=3.1.5",
+    "httpx>=0.28.1",
 ]
 
 [project.scripts]

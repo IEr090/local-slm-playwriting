@@ -2,11 +2,13 @@
 
 import argparse
 import logging
+import os
 from pathlib import Path
 
 from play_eval.criterion import Criterion
 from play_eval.judge_client import JudgeClient, StubJudgeClient
 from play_eval.judge_runner import JudgeRunner
+from play_eval.openai_client import DEFAULT_MODEL, DEFAULT_REASONING_EFFORT, OpenAIJudgeClient
 from play_eval.prompt_builder import PromptBuilder
 from play_eval.report import write_report
 from play_eval.run_loader import find_run_dirs, load_play_run
@@ -14,11 +16,13 @@ from play_eval.scorer import score_run
 
 logger = logging.getLogger(__name__)
 
-REAL_ANSWER_FOLDER = "judge"
 STUB_ANSWER_FOLDER = "judge_stub"
+ANSWER_FOLDER_PREFIX = "judge_"
+OPENAI_KEY_VARIABLE = "OPENAI_API_KEY"
 PROMPT_FOLDER = "judge_prompts"
 DEFAULT_REPORT_NAME = "play_eval_report.xlsx"
 CLIENT_STUB = "stub"
+CLIENT_OPENAI = "openai"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -32,11 +36,15 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("No run folders with play.txt found")
         return 1
 
-    if arguments.command == "prompts":
-        return _command_prompts(run_dirs)
-    if arguments.command == "judge":
-        return _command_judge(run_dirs, arguments.client, arguments.overwrite)
-    return _command_score(run_dirs, arguments.judge_folder, Path(arguments.output))
+    try:
+        if arguments.command == "prompts":
+            return _command_prompts(run_dirs)
+        if arguments.command == "judge":
+            return _command_judge(run_dirs, arguments)
+        return _command_score(run_dirs, arguments.judge_folder, Path(arguments.output))
+    except (ValueError, RuntimeError) as error:
+        logger.error("Command failed: %s", error)
+        return 1
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -49,12 +57,14 @@ def _build_parser() -> argparse.ArgumentParser:
 
     judge_parser = commands.add_parser("judge", help="Ask the judge about every criterion")
     judge_parser.add_argument("paths", nargs="+", help="Run folders or experiment folders")
-    judge_parser.add_argument("--client", choices=[CLIENT_STUB], default=CLIENT_STUB)
+    judge_parser.add_argument("--client", choices=[CLIENT_STUB, CLIENT_OPENAI], default=CLIENT_STUB)
+    judge_parser.add_argument("--model", default=DEFAULT_MODEL, help="Model name for the openai client")
+    judge_parser.add_argument("--reasoning-effort", default=DEFAULT_REASONING_EFFORT)
     judge_parser.add_argument("--overwrite", action="store_true", help="Ask again even if answers exist")
 
     score_parser = commands.add_parser("score", help="Compute metrics from saved answers")
     score_parser.add_argument("paths", nargs="+", help="Run folders or experiment folders")
-    score_parser.add_argument("--judge-folder", default=REAL_ANSWER_FOLDER)
+    score_parser.add_argument("--judge-folder", default=ANSWER_FOLDER_PREFIX + DEFAULT_MODEL)
     score_parser.add_argument("--output", default=DEFAULT_REPORT_NAME)
 
     return parser
@@ -78,19 +88,37 @@ def _command_prompts(run_dirs: list[Path]) -> int:
     return 0
 
 
-def _command_judge(run_dirs: list[Path], client_name: str, overwrite: bool) -> int:
-    """Run the judge on every run and store its answers."""
-    judge_client = _create_judge_client(client_name)
-    answer_folder = STUB_ANSWER_FOLDER if client_name == CLIENT_STUB else REAL_ANSWER_FOLDER
+def _command_judge(run_dirs: list[Path], arguments: argparse.Namespace) -> int:
+    """Run the judge on every run and store its answers.
+
+    Answers of a real model go to judge_<model>, so different judges never
+    overwrite each other.
+    """
+    judge_client = _create_judge_client(arguments.client, arguments.model, arguments.reasoning_effort)
+    answer_folder = STUB_ANSWER_FOLDER
+    if arguments.client == CLIENT_OPENAI:
+        answer_folder = _build_openai_answer_folder(arguments.model, arguments.reasoning_effort)
     runner = JudgeRunner(judge_client, PromptBuilder(), answer_folder)
 
     has_failures = False
     for run_dir in run_dirs:
-        result = runner.judge_run(load_play_run(run_dir), overwrite)
+        result = runner.judge_run(load_play_run(run_dir), arguments.overwrite)
         if len(result.failed) > 0:
             has_failures = True
 
     return 1 if has_failures else 0
+
+
+def _build_openai_answer_folder(model_name: str, reasoning_effort: str) -> str:
+    """Return the answer folder name for a model and reasoning effort.
+
+    The default effort keeps the short name judge_<model>. Any other effort is
+    added to the name, so runs with different settings never overwrite each other.
+    """
+    folder_name = ANSWER_FOLDER_PREFIX + model_name
+    if reasoning_effort != DEFAULT_REASONING_EFFORT:
+        folder_name = f"{folder_name}_{reasoning_effort}"
+    return folder_name
 
 
 def _command_score(run_dirs: list[Path], judge_folder: str, output_path: Path) -> int:
@@ -103,8 +131,19 @@ def _command_score(run_dirs: list[Path], judge_folder: str, output_path: Path) -
     return 0
 
 
-def _create_judge_client(client_name: str) -> JudgeClient:
-    """Return the judge client with the given name."""
+def _create_judge_client(client_name: str, model_name: str, reasoning_effort: str) -> JudgeClient:
+    """Return the judge client with the given name.
+
+    Raises:
+        ValueError: If the name is unknown or the OpenAI key is not set.
+    """
     if client_name == CLIENT_STUB:
         return StubJudgeClient()
+
+    if client_name == CLIENT_OPENAI:
+        api_key = os.environ.get(OPENAI_KEY_VARIABLE, "")
+        if api_key == "":
+            raise ValueError(f"Environment variable {OPENAI_KEY_VARIABLE} is not set")
+        return OpenAIJudgeClient(api_key, model_name, reasoning_effort)
+
     raise ValueError(f"Unknown judge client {client_name}")
