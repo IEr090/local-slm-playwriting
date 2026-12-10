@@ -7,6 +7,7 @@ from ollama import ResponseError
 from anton.application.llm_schemas.character_generation import GeneratedCard
 from anton.errors import SLMResponseError, SLMUnavailableError
 from anton.infrastructure.slm import ModelCallStats, OllamaClient
+from anton.infrastructure.slm.ollama_client import MAX_GENERATED_TOKENS, MAX_GENERATED_TOKENS_WITH_THINKING
 from tests.unit.fakes import CARD
 
 
@@ -48,6 +49,29 @@ class OllamaClientErrorTest(IsolatedAsyncioTestCase):
 
         with self.assertRaisesRegex(SLMResponseError, "invalid GeneratedCard"):
             await self.generate()
+
+
+class OllamaClientLimitTest(IsolatedAsyncioTestCase):
+    """Test the limit on the length of one answer."""
+
+    async def limit_sent(self, thinking: bool, think: bool) -> int:
+        """Return the token limit that reaches Ollama."""
+        client = OllamaClient(model="qwen3:4b", num_ctx=1024, thinking=thinking)
+        client.client.chat = AsyncMock(return_value=SimpleNamespace(message=SimpleNamespace(content=CARD.model_dump_json())))
+        await client.generate("system", "user", GeneratedCard, think=think)
+        return client.client.chat.call_args.kwargs["options"]["num_predict"]
+
+    async def test_generate_without_thinking_sends_the_short_limit(self) -> None:
+        """Cut off a looping model early when it does not think."""
+        self.assertEqual(await self.limit_sent(thinking=True, think=False), MAX_GENERATED_TOKENS)
+
+    async def test_generate_with_thinking_sends_the_long_limit(self) -> None:
+        """Leave room for the thoughts when the model thinks."""
+        self.assertEqual(await self.limit_sent(thinking=True, think=True), MAX_GENERATED_TOKENS_WITH_THINKING)
+
+    async def test_generate_with_thinking_switched_off_sends_the_short_limit(self) -> None:
+        """Use the short limit when thinking is switched off in the settings, even if the caller asks for it."""
+        self.assertEqual(await self.limit_sent(thinking=False, think=True), MAX_GENERATED_TOKENS)
 
 
 class OllamaClientThinkingTest(IsolatedAsyncioTestCase):
@@ -120,5 +144,5 @@ class OllamaClientMetricsTest(IsolatedAsyncioTestCase):
         await warm.generate("system", "user", GeneratedCard, think=False)
         await default.generate("system", "user", GeneratedCard, think=False)
 
-        self.assertEqual(warm.client.chat.call_args.kwargs["options"], {"num_ctx": 1024, "temperature": 0.7})
-        self.assertEqual(default.client.chat.call_args.kwargs["options"], {"num_ctx": 1024})
+        self.assertEqual(warm.client.chat.call_args.kwargs["options"], {"num_ctx": 1024, "num_predict": MAX_GENERATED_TOKENS, "temperature": 0.7})
+        self.assertEqual(default.client.chat.call_args.kwargs["options"], {"num_ctx": 1024, "num_predict": MAX_GENERATED_TOKENS})

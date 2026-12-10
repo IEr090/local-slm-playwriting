@@ -15,6 +15,10 @@ T = TypeVar("T", bound=BaseModel)
 
 # Ollama reports every duration in nanoseconds.
 NANOSECONDS_PER_SECOND = 1_000_000_000
+# The longest answer of one call, so that a model that loops is cut off instead of writing until the run is stopped.
+# Without thinking the longest call seen was 2.7k tokens; with thinking the thoughts count as well, up to 15.9k.
+MAX_GENERATED_TOKENS = 6_000
+MAX_GENERATED_TOKENS_WITH_THINKING = 20_000
 
 
 class OllamaClient(SLMClient):
@@ -52,7 +56,9 @@ class OllamaClient(SLMClient):
 
         When thinking is switched off in the settings, the model never thinks, whatever the caller asks.
         """
-        options: dict[str, float] = {"num_ctx": self.num_ctx}
+        thinks = think and self.thinking
+        max_tokens = MAX_GENERATED_TOKENS_WITH_THINKING if thinks else MAX_GENERATED_TOKENS
+        options: dict[str, float] = {"num_ctx": self.num_ctx, "num_predict": max_tokens}
         if self.temperature is not None:
             options["temperature"] = self.temperature
 
@@ -70,7 +76,7 @@ class OllamaClient(SLMClient):
                     },
                 ],
                 format=response_model.model_json_schema(),
-                think=think and self.thinking,
+                think=thinks,
                 options=options,
             )
         except ConnectionError as error:
