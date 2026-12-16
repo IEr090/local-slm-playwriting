@@ -5,6 +5,7 @@ import logging
 
 from play_eval.answer_parser import parse_judge_answer
 from play_eval.criterion import Criterion
+from play_eval.evidence_check import check_evidence
 from play_eval.metrics import compute_metrics
 from play_eval.play_run import PlayRun
 from play_eval.rule_checks import check_play_text
@@ -44,5 +45,16 @@ def score_run(play_run: PlayRun, answer_folder_name: str) -> dict[str, object]:
 
         data = parse_judge_answer(criterion, answer_path.read_text(encoding="utf-8"))
         row.update(compute_metrics(criterion, data))
+        if criterion == Criterion.CONSISTENCY:
+            row.update(_consistency_extra_metrics(data, play_run))
 
     return row
+
+
+def _consistency_extra_metrics(data: dict, play_run: PlayRun) -> dict[str, float | int | None]:
+    """Metrics of the consistency answer that need the play text."""
+    metrics = check_evidence(data.get("issues", []), play_run.play_text)
+    word_count = len(play_run.play_text.split())
+    issue_count = len(data.get("issues", []))
+    metrics["consistency_issues_per_1000_words"] = round(issue_count / word_count * 1000, 2) if word_count else None
+    return metrics

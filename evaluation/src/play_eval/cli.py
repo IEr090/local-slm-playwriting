@@ -60,6 +60,18 @@ def _build_parser() -> argparse.ArgumentParser:
     judge_parser.add_argument("--client", choices=[CLIENT_STUB, CLIENT_OPENAI], default=CLIENT_STUB)
     judge_parser.add_argument("--model", default=DEFAULT_MODEL, help="Model name for the openai client")
     judge_parser.add_argument("--reasoning-effort", default=DEFAULT_REASONING_EFFORT)
+    judge_parser.add_argument(
+        "--explain",
+        action="store_true",
+        help="Ask the judge for a reason for every label (answers go to a separate folder)",
+    )
+    judge_parser.add_argument(
+        "--only",
+        nargs="+",
+        choices=[criterion.value for criterion in Criterion],
+        help="Judge only these criteria",
+    )
+    judge_parser.add_argument("--tag", default="", help="Suffix for the answer folder, for repeated runs")
     judge_parser.add_argument("--overwrite", action="store_true", help="Ask again even if answers exist")
 
     score_parser = commands.add_parser("score", help="Compute metrics from saved answers")
@@ -97,8 +109,11 @@ def _command_judge(run_dirs: list[Path], arguments: argparse.Namespace) -> int:
     judge_client = _create_judge_client(arguments.client, arguments.model, arguments.reasoning_effort)
     answer_folder = STUB_ANSWER_FOLDER
     if arguments.client == CLIENT_OPENAI:
-        answer_folder = _build_openai_answer_folder(arguments.model, arguments.reasoning_effort)
-    runner = JudgeRunner(judge_client, PromptBuilder(), answer_folder)
+        answer_folder = _build_openai_answer_folder(
+            arguments.model, arguments.reasoning_effort, arguments.explain, arguments.tag
+        )
+    criteria = [Criterion(name) for name in arguments.only] if arguments.only else None
+    runner = JudgeRunner(judge_client, PromptBuilder(), answer_folder, arguments.explain, criteria)
 
     has_failures = False
     for run_dir in run_dirs:
@@ -109,15 +124,20 @@ def _command_judge(run_dirs: list[Path], arguments: argparse.Namespace) -> int:
     return 1 if has_failures else 0
 
 
-def _build_openai_answer_folder(model_name: str, reasoning_effort: str) -> str:
-    """Return the answer folder name for a model and reasoning effort.
+def _build_openai_answer_folder(model_name: str, reasoning_effort: str, explain: bool = False, tag: str = "") -> str:
+    """Return the answer folder name for a model, reasoning effort and prompt variant.
 
-    The default effort keeps the short name judge_<model>. Any other effort is
-    added to the name, so runs with different settings never overwrite each other.
+    The default setup keeps the short name judge_<model>. Any other effort and
+    the explain variant are added to the name, so runs with different settings
+    never overwrite each other.
     """
     folder_name = ANSWER_FOLDER_PREFIX + model_name
     if reasoning_effort != DEFAULT_REASONING_EFFORT:
         folder_name = f"{folder_name}_{reasoning_effort}"
+    if explain:
+        folder_name = f"{folder_name}_explain"
+    if tag:
+        folder_name = f"{folder_name}_{tag}"
     return folder_name
 
 

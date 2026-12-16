@@ -34,7 +34,7 @@ def test_main_prompts_writes_six_prompt_files(tmp_path):
     exit_code = main(["prompts", str(run_dir)])
 
     assert exit_code == 0
-    assert len(list((run_dir / "judge_prompts").iterdir())) == 6
+    assert len(list((run_dir / "judge_prompts").iterdir())) == 7
 
 
 def test_main_without_runs_returns_error_code(tmp_path):
@@ -63,3 +63,15 @@ def test_build_openai_answer_folder_other_effort_adds_effort_to_name():
     folder_name = _build_openai_answer_folder("gpt-6-luna", "high")
 
     assert folder_name == "judge_gpt-6-luna_high"
+
+
+def test_build_openai_answer_folder_explain_adds_explain_to_name():
+    folder_name = _build_openai_answer_folder("gpt-6-luna", "high", True)
+
+    assert folder_name == "judge_gpt-6-luna_high_explain"
+
+
+def test_build_openai_answer_folder_tag_is_added_last():
+    folder_name = _build_openai_answer_folder("gpt-6-luna", "high", False, "r2")
+
+    assert folder_name == "judge_gpt-6-luna_high_r2"

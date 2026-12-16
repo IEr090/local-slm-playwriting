@@ -12,6 +12,7 @@ class Criterion(Enum):
     EMOTION = "emotional_depth"
     DIALOGUE = "dialogue_quality"
     NARRATIVE = "narrative_efficiency"
+    CONSISTENCY = "internal_consistency"
 
     def template_file_name(self) -> str:
         """Return the file name of the prompt template of this criterion."""

@@ -48,6 +48,7 @@ STUB_ANSWERS: dict[Criterion, dict] = {
         "statistics": {"total_dialogues": 0},
     },
     Criterion.NARRATIVE: {"stub": True, "beats": []},
+    Criterion.CONSISTENCY: {"stub": True, "issues": []},
 }
 
 

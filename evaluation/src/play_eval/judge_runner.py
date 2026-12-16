@@ -1,4 +1,4 @@
-"""Sends the six judge prompts of one run and stores the answers."""
+"""Sends the judge prompts of one run and stores the answers."""
 
 import json
 import logging
@@ -30,12 +30,21 @@ class JudgeRunResult:
 
 
 class JudgeRunner:
-    """Asks the judge about every criterion and writes judge/<criterion>.json."""
+    """Asks the judge about the selected criteria and writes judge/<criterion>.json."""
 
-    def __init__(self, judge_client: JudgeClient, prompt_builder: PromptBuilder, answer_folder_name: str):
+    def __init__(
+        self,
+        judge_client: JudgeClient,
+        prompt_builder: PromptBuilder,
+        answer_folder_name: str,
+        explain: bool = False,
+        criteria: list[Criterion] | None = None,
+    ):
         self.judge_client = judge_client
         self.prompt_builder = prompt_builder
         self.answer_folder_name = answer_folder_name
+        self.explain = explain
+        self.criteria = criteria if criteria is not None else list(Criterion)
 
     def judge_run(self, play_run: PlayRun, overwrite: bool = False) -> JudgeRunResult:
         """Run all criteria for one play.
@@ -55,7 +64,7 @@ class JudgeRunner:
         answer_dir.mkdir(exist_ok=True)
 
         result = JudgeRunResult()
-        for criterion in Criterion:
+        for criterion in self.criteria:
             answer_path = answer_dir / criterion.answer_file_name()
             if answer_path.exists() and not overwrite:
                 result.skipped.append(criterion)
@@ -78,7 +87,7 @@ class JudgeRunner:
 
     def _judge_criterion(self, criterion: Criterion, play_run: PlayRun, answer_path: Path) -> bool:
         """Ask once, repair once, then save the answer. Return True if saved."""
-        prompt = self.prompt_builder.build(criterion, play_run)
+        prompt = self.prompt_builder.build(criterion, play_run, self.explain)
         answer_text = self.judge_client.complete(criterion, prompt)
 
         try:

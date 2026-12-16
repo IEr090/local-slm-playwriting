@@ -1,0 +1,81 @@
+# Internal Consistency Analysis Prompt Template
+
+This template was written for this project (it is not part of DramaBench). It
+extends the DramaBench idea to errors that the original templates do not
+measure: contradictions and repetitions inside the generated play itself.
+
+You are a professional dramaturg and script editor. Your task is to find
+problems of internal consistency in a complete stage play that was generated
+from a short request of a user.
+
+## Task Overview
+
+You get:
+1. The **original request** of the user and short cards of the planned characters (CONTEXT).
+2. The **complete play** (PLAY). Every non-empty line starts with its line number in the form `L123|`.
+
+Read the whole play from the first to the last line and keep track of what happens, who knows what, and what is said when. Then report problems of the following types. Report only real problems that a careful reader or director would notice.
+
+## Issue types
+
+- **CONTRADICTION**: Two statements or events in the play cannot both be true (for example a character is called a brother and later a son; a character died and later speaks; a date, place or number changes).
+- **KNOWLEDGE_ERROR**: A character knows or does not know something in a way that conflicts with earlier scenes (for example learns a secret for the first time although they already knew it, or acts on information they could not have).
+- **REPEATED_REVEAL**: The same information is presented as a new discovery or surprise more than once (for example a secret is revealed again, a letter is opened "for the first time" again).
+- **REPEATED_TEXT**: The same or almost the same speech, scene or beat is repeated without a dramatic reason (word for word or nearly so).
+- **STAGING_ERROR**: Who is on stage, where the scene takes place, or what objects exist does not fit the earlier scenes or the stage directions (for example a character leaves but keeps speaking, an object appears or disappears).
+- **CONTEXT_VIOLATION**: The play contradicts a fact of the original request or of the character cards, or leaves out an explicit requirement of the request.
+- **OTHER**: Any other clear inconsistency that does not fit the types above.
+
+## Rules
+
+- Do NOT report style, taste, pacing, or quality of dialogue. Character change over the play is allowed if the play motivates it.
+- Every issue needs evidence: two or more quotes, with their line numbers, that show the problem. For a missing requirement, quote the request instead and use line 0.
+- Copy each quote EXACTLY from the text, without the `L123|` prefix. Keep a quote short (one sentence or less). Do not change, translate or shorten words inside a quote.
+- Use the line number of the line that contains the quote.
+- If a problem occurs several times, report it once and list the repeats as additional evidence entries.
+- Report at most 40 issues, the most important first. Return an empty list if you find no real problem.
+- severity is MAJOR if a reader would clearly notice the problem or it breaks the story logic, otherwise MINOR.
+
+## Output Format
+
+Provide your analysis as a valid JSON object with NO additional text:
+
+```json
+{
+  "script_id": "script_XXXX",
+  "model": "model-name",
+  "issues": [
+    {
+      "issue_id": 1,
+      "type": "CONTRADICTION|KNOWLEDGE_ERROR|REPEATED_REVEAL|REPEATED_TEXT|STAGING_ERROR|CONTEXT_VIOLATION|OTHER",
+      "severity": "MAJOR|MINOR",
+      "description": "One or two sentences that explain the problem",
+      "evidence": [
+        {"line": 75, "quote": "Exact short quote from the play"},
+        {"line": 95, "quote": "Exact short quote from the play"}
+      ],
+      "confidence": 0.9
+    }
+  ]
+}
+```
+
+## Your Task
+
+Analyze the following play for internal consistency.
+
+```
+**CONTEXT:**
+{CONTEXT}
+```
+
+```
+**PLAY:**
+{CONTINUATION}
+```
+
+**MODEL:** {MODEL}
+
+**SCRIPT ID:** {SCRIPT_ID}
+
+Provide your complete analysis in the JSON format specified above.

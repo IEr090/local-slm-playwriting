@@ -8,7 +8,28 @@ from play_eval.play_run import PlayRun
 
 logger = logging.getLogger(__name__)
 
+NUMBERED_CRITERIA = (Criterion.CONSISTENCY,)
 DEFAULT_PROMPTS_DIR = Path(__file__).resolve().parents[2] / "prompts"
+
+EXPLAIN_INSTRUCTION = """
+
+## Additional requirement: explain your judgment
+
+Keep the JSON format described above and add these fields:
+
+- In every item of every list in your answer (each dialogue line, fact, beat or
+  moment) add a field "reason": one short sentence that says why you chose this
+  label. Quote the key words from the text.
+- At the top level add a field "overall_reasoning": a short paragraph (5-10
+  sentences) that says what you checked, which parts of the text you compared,
+  what you decided not to count and why, and whether you also looked for
+  contradictions inside the play itself and not only against the context.
+- At the top level add a field "possible_problems_missed": a list of up to 5
+  short statements about problems in the play that this task did not ask you to
+  label but that you noticed, for example repeated scenes or contradictions.
+
+Answer with one valid JSON object only.
+"""
 
 CHARACTER_FIELDS = (
     "name",
@@ -32,7 +53,7 @@ class PromptBuilder:
     def __init__(self, prompts_dir: Path = DEFAULT_PROMPTS_DIR):
         self.prompts_dir = prompts_dir
 
-    def build(self, criterion: Criterion, play_run: PlayRun) -> str:
+    def build(self, criterion: Criterion, play_run: PlayRun, explain: bool = False) -> str:
         """Fill the template of the criterion with the run data.
 
         The templates contain JSON braces, so the placeholders are replaced
@@ -41,6 +62,9 @@ class PromptBuilder:
         Args:
             criterion: The dimension to judge.
             play_run: The run to judge.
+            explain: Ask the judge to give a reason for every label and an
+                overall explanation. This changes the prompt, so answers with
+                and without explanations are different experiments.
 
         Returns:
             The full prompt text.
@@ -54,11 +78,35 @@ class PromptBuilder:
 
         prompt = template_path.read_text(encoding="utf-8")
         prompt = prompt.replace("{CONTEXT}", build_context_text(play_run))
-        prompt = prompt.replace("{CONTINUATION}", play_run.play_text)
+        prompt = prompt.replace("{CONTINUATION}", _build_play_text(criterion, play_run))
         prompt = prompt.replace("{MODEL}", play_run.model_name or "unknown")
         prompt = prompt.replace("{SCRIPT_ID}", play_run.script_id())
-        logger.debug("Built prompt criterion=%s length=%s", criterion.value, len(prompt))
+        if explain:
+            prompt = prompt + EXPLAIN_INSTRUCTION
+        logger.debug("Built prompt criterion=%s explain=%s length=%s", criterion.value, explain, len(prompt))
         return prompt
+
+
+def _build_play_text(criterion: Criterion, play_run: PlayRun) -> str:
+    """Return the play text, with line numbers for criteria that quote lines."""
+    if criterion not in NUMBERED_CRITERIA:
+        return play_run.play_text
+    return number_play_lines(play_run.play_text)
+
+
+def number_play_lines(play_text: str) -> str:
+    """Prefix every non-empty line with L<n>| where n is its 1-based line index.
+
+    The index is the position in play.txt, so the numbers in the judge answer
+    can be checked against the file.
+    """
+    numbered_lines: list[str] = []
+    for line_index, line in enumerate(play_text.splitlines(), start=1):
+        if line.strip() == "":
+            numbered_lines.append(line)
+        else:
+            numbered_lines.append(f"L{line_index}| {line}")
+    return "\n".join(numbered_lines)
 
 
 def build_context_text(play_run: PlayRun) -> str:

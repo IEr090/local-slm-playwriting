@@ -39,6 +39,8 @@ def compute_metrics(criterion: Criterion, data: dict) -> dict[str, float | int |
         return _emotion_metrics(data)
     if criterion == Criterion.DIALOGUE:
         return _dialogue_metrics(data)
+    if criterion == Criterion.CONSISTENCY:
+        return _consistency_metrics(data)
     return _narrative_metrics(data)
 
 
@@ -133,4 +135,20 @@ def _narrative_metrics(data: dict) -> dict[str, float | int | None]:
         "narrative_beats": total,
         "narrative_effective_rate": _safe_rate(counts.get("DRIVER", 0), total),
         "narrative_redundant_rate": _safe_rate(counts.get("REDUNDANT", 0), total),
+    }
+
+
+def _consistency_metrics(data: dict) -> dict[str, float | int | None]:
+    """Counts of the problems found inside the play, by type and severity."""
+    issues = data.get("issues", [])
+    type_counts = _count_labels(issues, "type")
+    severity_counts = _count_labels(issues, "severity")
+    repeated = type_counts.get("REPEATED_REVEAL", 0) + type_counts.get("REPEATED_TEXT", 0)
+    return {
+        "consistency_issues": len(issues),
+        "consistency_major": severity_counts.get("MAJOR", 0),
+        "consistency_contradictions": type_counts.get("CONTRADICTION", 0) + type_counts.get("KNOWLEDGE_ERROR", 0),
+        "consistency_repeats": repeated,
+        "consistency_staging_errors": type_counts.get("STAGING_ERROR", 0),
+        "consistency_context_violations": type_counts.get("CONTEXT_VIOLATION", 0),
     }

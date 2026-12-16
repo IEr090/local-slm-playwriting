@@ -48,12 +48,13 @@ uv run pytest
   run `score --judge-folder judge_<name>`.
 - `judge --client stub` writes empty, valid answers into `judge_stub/`. They
   are marked `"stub": true`. Use them only to check the pipeline.
-- `judge --client openai` sends the six prompts to the OpenAI Chat Completions
+- `judge --client openai` sends the seven prompts to the OpenAI Chat Completions
   API (default model `gpt-6-luna`, `--model` and `--reasoning-effort` change it)
   and writes `judge_<model>/` (`judge_<model>_<effort>/` if the effort is not the default `low`). Existing answers are skipped, `--overwrite`
   asks again. The key is read from `OPENAI_API_KEY`. Token usage is logged per call.
 - A path can be a run folder (contains `play.txt`) or an experiment folder
   (its `run_*` folders are used).
+- `judge --client openai --explain` adds an instruction to the prompt: a short reason for every label, an `overall_reasoning` paragraph and `possible_problems_missed`. The answers go to `judge_<model>[_<effort>]_explain/`. It is a different prompt, so compare its metrics with the plain ones only as a separate experiment.
 - `score` writes `play_eval_report.xlsx` (one row per run). The default
   `--judge-folder` is `judge_gpt-6-luna`.
 
@@ -62,3 +63,9 @@ uv run pytest
 Another provider needs one class with the `JudgeClient` method from
 `judge_client.py` (`complete(criterion, prompt) -> str`), like
 `openai_client.py`, plus one branch in `_create_judge_client` in `cli.py`.
+
+## Internal consistency (seventh criterion)
+
+`prompts/internal_consistency_prompt.txt` is not from DramaBench. The play is sent with line numbers (`L123| ...`) and the judge lists contradictions, repeated reveals, repeated text, staging errors and context violations, each with exact quotes. `score` checks the quotes against `play.txt` (`consistency_quotes_near_line_rate`, `consistency_quotes_anywhere_rate`), so invented evidence is visible.
+
+- `judge ... --only internal_consistency` asks only this criterion, `--tag r2` adds a suffix to the answer folder for repeated runs.

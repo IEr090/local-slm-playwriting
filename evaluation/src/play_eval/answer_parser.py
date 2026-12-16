@@ -11,6 +11,7 @@ REQUIRED_KEYS: dict[Criterion, list[str]] = {
     Criterion.EMOTION: ["emotional_arc", "complex_emotions"],
     Criterion.DIALOGUE: ["dialogue_analysis"],
     Criterion.NARRATIVE: ["beats"],
+    Criterion.CONSISTENCY: ["issues"],
 }
 
 JSON_FENCE = "```"

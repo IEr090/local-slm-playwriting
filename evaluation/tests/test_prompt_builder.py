@@ -2,7 +2,7 @@ from pathlib import Path
 
 from play_eval.criterion import Criterion
 from play_eval.play_run import PlayRun
-from play_eval.prompt_builder import PromptBuilder, build_context_text
+from play_eval.prompt_builder import PromptBuilder, build_context_text, number_play_lines
 
 
 def build_play_run() -> PlayRun:
@@ -59,3 +59,32 @@ def test_build_real_templates_leave_no_placeholders():
         assert "{CONTEXT}" not in prompt
         assert "{MODEL}" not in prompt
         assert "{SCRIPT_ID}" not in prompt
+
+
+def test_build_explain_appends_instruction(tmp_path):
+    (tmp_path / Criterion.LOGIC.template_file_name()).write_text("Play: {CONTINUATION}", encoding="utf-8")
+    prompt_builder = PromptBuilder(tmp_path)
+
+    plain_prompt = prompt_builder.build(Criterion.LOGIC, build_play_run())
+    explain_prompt = prompt_builder.build(Criterion.LOGIC, build_play_run(), explain=True)
+
+    assert "overall_reasoning" not in plain_prompt
+    assert explain_prompt.startswith(plain_prompt)
+    assert "overall_reasoning" in explain_prompt
+    assert "possible_problems_missed" in explain_prompt
+
+
+def test_number_play_lines_prefixes_non_empty_lines_with_their_index():
+    numbered_text = number_play_lines("A: one\n\nB: two")
+
+    assert numbered_text == "L1| A: one\n\nL3| B: two"
+
+
+def test_build_consistency_prompt_numbers_the_play_lines():
+    play_run = build_play_run()
+
+    prompt = PromptBuilder().build(Criterion.CONSISTENCY, play_run)
+
+    assert "L1| ПЛАТОН: Я жду." in prompt
+    assert "{CONTEXT}" not in prompt
+    assert "{CONTINUATION}" not in prompt

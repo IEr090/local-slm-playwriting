@@ -31,12 +31,12 @@ def build_play_run(run_dir: Path) -> PlayRun:
     )
 
 
-def test_judge_run_stub_client_saves_six_answers(tmp_path):
+def test_judge_run_stub_client_saves_seven_answers(tmp_path):
     runner = JudgeRunner(StubJudgeClient(), PromptBuilder(), "judge_stub")
 
     result = runner.judge_run(build_play_run(tmp_path))
 
-    assert len(result.saved) == 6
+    assert len(result.saved) == 7
     assert len(result.failed) == 0
     saved_files = sorted(path.name for path in (tmp_path / "judge_stub").iterdir())
     assert "logic_consistency.json" in saved_files
@@ -50,7 +50,7 @@ def test_judge_run_existing_answers_are_skipped(tmp_path):
 
     result = runner.judge_run(build_play_run(tmp_path))
 
-    assert len(result.skipped) == 6
+    assert len(result.skipped) == 7
     assert len(result.saved) == 0
 
 
@@ -60,7 +60,7 @@ def test_judge_run_overwrite_asks_again(tmp_path):
 
     result = runner.judge_run(build_play_run(tmp_path), overwrite=True)
 
-    assert len(result.saved) == 6
+    assert len(result.saved) == 7
 
 
 def test_judge_run_invalid_answers_are_asked_twice_and_marked_failed(tmp_path):
@@ -69,7 +69,18 @@ def test_judge_run_invalid_answers_are_asked_twice_and_marked_failed(tmp_path):
 
     result = runner.judge_run(build_play_run(tmp_path))
 
-    assert len(result.failed) == 6
-    assert broken_client.call_count == 12
+    assert len(result.failed) == 7
+    assert broken_client.call_count == 14
     assert (tmp_path / "judge" / "logic_consistency.json.raw.txt").is_file()
     assert not (tmp_path / "judge" / "logic_consistency.json").exists()
+
+
+def test_judge_run_only_selected_criteria_asks_only_those(tmp_path):
+    runner = JudgeRunner(
+        StubJudgeClient(), PromptBuilder(), "judge_stub", criteria=[Criterion.CONSISTENCY]
+    )
+
+    result = runner.judge_run(build_play_run(tmp_path))
+
+    assert result.saved == [Criterion.CONSISTENCY]
+    assert len(list((tmp_path / "judge_stub").iterdir())) == 1

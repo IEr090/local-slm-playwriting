@@ -102,3 +102,23 @@ def test_compute_metrics_narrative_counts_driver_share():
     assert metrics["narrative_beats"] == 4
     assert metrics["narrative_effective_rate"] == 0.25
     assert metrics["narrative_redundant_rate"] == 0.5
+
+
+def test_compute_metrics_consistency_groups_issue_types():
+    data = {
+        "issues": [
+            {"type": "CONTRADICTION", "severity": "MAJOR"},
+            {"type": "KNOWLEDGE_ERROR", "severity": "MINOR"},
+            {"type": "REPEATED_REVEAL", "severity": "MAJOR"},
+            {"type": "REPEATED_TEXT", "severity": "MINOR"},
+            {"type": "STAGING_ERROR", "severity": "MINOR"},
+        ]
+    }
+
+    metrics = compute_metrics(Criterion.CONSISTENCY, data)
+
+    assert metrics["consistency_issues"] == 5
+    assert metrics["consistency_major"] == 2
+    assert metrics["consistency_contradictions"] == 2
+    assert metrics["consistency_repeats"] == 2
+    assert metrics["consistency_staging_errors"] == 1
