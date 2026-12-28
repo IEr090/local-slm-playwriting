@@ -1,7 +1,7 @@
 [project]
 name = "play-eval"
 version = "0.1.0"
-description = "Standalone LLM-judge evaluation of generated plays (DramaBench-style prompts and metrics)."
+description = "Standalone checks and pairwise LLM judge for generated plays."
 requires-python = ">=3.11"
 dependencies = [
     "openpyxl>=3.1.5",

@@ -2,7 +2,7 @@ import json
 
 import openpyxl
 
-from play_eval.cli import _build_openai_answer_folder, main
+from play_eval.cli import main
 
 
 def write_run(tmp_path):
@@ -13,65 +13,45 @@ def write_run(tmp_path):
     return run_dir
 
 
-def test_main_judge_with_stub_then_score_writes_report(tmp_path):
+def test_main_check_with_stub_writes_report_and_saves_answer(tmp_path):
     run_dir = write_run(tmp_path)
     report_path = tmp_path / "report.xlsx"
 
-    judge_code = main(["judge", str(run_dir), "--client", "stub"])
-    score_code = main(["score", str(run_dir), "--judge-folder", "judge_stub", "--output", str(report_path)])
+    exit_code = main(["check", str(run_dir), "--client", "stub", "--output", str(report_path)])
 
-    assert judge_code == 0
-    assert score_code == 0
+    assert exit_code == 0
+    assert (run_dir / "consistency_stub.json").is_file()
     sheet = openpyxl.load_workbook(report_path).active
     header = [cell.value for cell in sheet[1]]
     assert "rule_speeches" in header
-    assert "conflict_score" in header
+    assert "consistency_issues" in header
 
 
-def test_main_prompts_writes_six_prompt_files(tmp_path):
-    run_dir = write_run(tmp_path)
+def test_main_compare_with_stub_writes_all_ties(tmp_path):
+    first_dir = write_run(tmp_path)
+    second_dir = tmp_path / "exp" / "run_002"
+    second_dir.mkdir()
+    (second_dir / "play.txt").write_text("БОРИС: Здравствуйте.", encoding="utf-8")
+    (second_dir / "cast.json").write_text(json.dumps({"characters": []}), encoding="utf-8")
+    output_path = tmp_path / "pair.json"
 
-    exit_code = main(["prompts", str(run_dir)])
+    exit_code = main(["compare", str(first_dir), str(second_dir), "--output", str(output_path)])
 
     assert exit_code == 0
-    assert len(list((run_dir / "judge_prompts").iterdir())) == 7
+    result = json.loads(output_path.read_text(encoding="utf-8"))
+    assert set(result["winners"].values()) == {"tie"}
 
 
 def test_main_without_runs_returns_error_code(tmp_path):
-    exit_code = main(["prompts", str(tmp_path)])
+    exit_code = main(["check", str(tmp_path)])
 
     assert exit_code == 1
 
 
-def test_main_judge_openai_without_key_returns_error_code(tmp_path, monkeypatch):
+def test_main_openai_without_key_returns_error_code(tmp_path, monkeypatch):
     run_dir = write_run(tmp_path)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
 
-    exit_code = main(["judge", str(run_dir), "--client", "openai"])
+    exit_code = main(["check", str(run_dir), "--client", "openai"])
 
     assert exit_code == 1
-    assert not (run_dir / "judge_gpt-6-luna").exists()
-
-
-def test_build_openai_answer_folder_default_effort_uses_short_name():
-    folder_name = _build_openai_answer_folder("gpt-6-luna", "low")
-
-    assert folder_name == "judge_gpt-6-luna"
-
-
-def test_build_openai_answer_folder_other_effort_adds_effort_to_name():
-    folder_name = _build_openai_answer_folder("gpt-6-luna", "high")
-
-    assert folder_name == "judge_gpt-6-luna_high"
-
-
-def test_build_openai_answer_folder_explain_adds_explain_to_name():
-    folder_name = _build_openai_answer_folder("gpt-6-luna", "high", True)
-
-    assert folder_name == "judge_gpt-6-luna_high_explain"
-
-
-def test_build_openai_answer_folder_tag_is_added_last():
-    folder_name = _build_openai_answer_folder("gpt-6-luna", "high", False, "r2")
-
-    assert folder_name == "judge_gpt-6-luna_high_r2"

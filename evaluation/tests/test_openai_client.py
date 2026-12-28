@@ -3,7 +3,6 @@ import json
 import httpx
 import pytest
 
-from play_eval.criterion import Criterion
 from play_eval.openai_client import OpenAIJudgeClient
 
 
@@ -34,7 +33,7 @@ def test_complete_sends_model_prompt_and_key_and_returns_text():
 
     client = build_client(handler)
 
-    answer = client.complete(Criterion.LOGIC, "judge this play")
+    answer = client.complete("judge this play")
 
     assert answer == '{"facts": []}'
     request = seen_requests[0]
@@ -53,7 +52,7 @@ def test_complete_retries_after_rate_limit_then_succeeds():
 
     client = build_client(handler)
 
-    answer = client.complete(Criterion.LOGIC, "prompt")
+    answer = client.complete("prompt")
 
     assert answer == "ok"
     assert len(responses) == 0
@@ -69,7 +68,7 @@ def test_complete_unauthorized_raises_without_retry():
     client = build_client(handler)
 
     with pytest.raises(RuntimeError):
-        client.complete(Criterion.LOGIC, "prompt")
+        client.complete("prompt")
 
     assert len(call_count) == 1
 
@@ -84,7 +83,7 @@ def test_complete_server_error_every_time_raises_after_three_attempts():
     client = build_client(handler)
 
     with pytest.raises(RuntimeError):
-        client.complete(Criterion.LOGIC, "prompt")
+        client.complete("prompt")
 
     assert len(call_count) == 3
 
@@ -96,7 +95,7 @@ def test_complete_empty_answer_raises_runtime_error():
     client = build_client(handler)
 
     with pytest.raises(RuntimeError):
-        client.complete(Criterion.LOGIC, "prompt")
+        client.complete("prompt")
 
 
 def test_init_empty_key_raises_value_error():

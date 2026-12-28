@@ -1,71 +1,38 @@
 # play-eval
 
-Standalone module that judges generated plays. It does not import the backend
-and only reads run folders from `backend/experiments/output/`.
+A small, separate tool that checks generated plays. It does not import anything from the main project.
 
-Idea: a language model **labels** the play (this line is out of character, this
-fact is violated, ...), and plain Python **counts** the labels into metrics.
+It has three parts:
 
-## Criteria
-
-The six judge prompts in `prompts/` come from the open-source
-[DramaBench](https://github.com/IIIIQIIII/DramaBench) project (MIT, see
-`prompts/LICENSE-DramaBench`) and are used unchanged. Cite the paper:
-DramaBench, arXiv:2512.19012.
-
-| Criterion | File stem | Metrics |
-|---|---|---|
-| Character consistency | `character_consistency` | `character_ooc_rate` |
-| Logic consistency | `logic_consistency` | `logic_break_rate` |
-| Conflict handling | `conflict_handling` | `conflict_score`, `conflict_dropped` |
-| Emotional depth | `emotional_depth` | `emotion_arc_shift`, `emotion_valence_shift`, `emotion_complex_moments` |
-| Dialogue quality | `dialogue_quality` | `dialogue_subtext_density`, `dialogue_exposition_rate`, `dialogue_filler_rate` |
-| Narrative efficiency | `narrative_efficiency` | `narrative_effective_rate`, `narrative_redundant_rate` |
-
-The judge sees the original user request and the planned character cards as
-`{CONTEXT}` and the whole play as `{CONTINUATION}`. The templates were written
-for continuing a script, so "continuation" here means the whole play.
-
-Checks without a model (`rule_*` columns): repeated speeches, unstable speaker
-labels (ПЛАТОН / ПЛАТОН ИЛЬИН), longest series of speeches by one speaker
-(narration written as a monologue), share of stage directions.
+1. **Rule checks** (plain Python, free): repeated speeches, unstable speaker labels, longest run of one speaker, stage-direction share. Columns start with `rule_`.
+2. **Internal consistency** (one LLM question per play): the judge gets the request, the character cards and the play with line numbers (`L123| ...`). It lists contradictions, repeated reveals, repeated text and staging errors, each with exact quotes. The code checks the quotes against `play.txt` (`consistency_quotes_anywhere_rate`), so invented evidence is visible. The prompt is in `prompts/internal_consistency_prompt.txt`.
+3. **Pairwise comparison** (two LLM questions per pair): which of two plays for the same request is better, for prompt adherence, plot, character development, dialogue, internal consistency and overall. The pair is judged in both orders. A criterion has a winner only if both orders agree, otherwise it is a tie (this removes position bias).
 
 ## Usage
 
 ```bash
 cd evaluation
 uv sync
-uv run play-eval prompts ../backend/experiments/output/<experiment>      # filled prompts for manual use
-uv run play-eval judge   ../backend/experiments/output/<experiment>      # stub judge, no API call
-export OPENAI_API_KEY=...                                                 # never commit or paste the key
-uv run play-eval judge   ../backend/experiments/output/<experiment> --client openai   # gpt-6-luna
-uv run play-eval score   ../backend/experiments/output/<experiment>      # reads judge_gpt-6-luna
-uv run pytest
+export OPENAI_API_KEY=...        # never commit or paste the key
+
+# rule checks + consistency for every run, one table
+uv run play-eval check ../backend/experiments/output/<experiment> --client openai --model gpt-6-luna --reasoning-effort high
+
+# which play is better (same request, two runs)
+uv run play-eval compare <run_a> <run_b> --client openai --model gpt-6-luna --reasoning-effort high
 ```
 
-- `prompts` writes `judge_prompts/<criterion>.txt` into every run folder. Paste
-  one into a chat, save the JSON answer as `judge_<name>/<criterion>.json`, then
-  run `score --judge-folder judge_<name>`.
-- `judge --client stub` writes empty, valid answers into `judge_stub/`. They
-  are marked `"stub": true`. Use them only to check the pipeline.
-- `judge --client openai` sends the seven prompts to the OpenAI Chat Completions
-  API (default model `gpt-6-luna`, `--model` and `--reasoning-effort` change it)
-  and writes `judge_<model>/` (`judge_<model>_<effort>/` if the effort is not the default `low`). Existing answers are skipped, `--overwrite`
-  asks again. The key is read from `OPENAI_API_KEY`. Token usage is logged per call.
-- A path can be a run folder (contains `play.txt`) or an experiment folder
-  (its `run_*` folders are used).
-- `judge --client openai --explain` adds an instruction to the prompt: a short reason for every label, an `overall_reasoning` paragraph and `possible_problems_missed`. The answers go to `judge_<model>[_<effort>]_explain/`. It is a different prompt, so compare its metrics with the plain ones only as a separate experiment.
-- `score` writes `play_eval_report.xlsx` (one row per run). The default
-  `--judge-folder` is `judge_gpt-6-luna`.
+- `--client stub` (default) makes no API calls and is meant for dry runs and tests.
+- `check` saves the judge answer as `<run>/consistency_<model>_<effort>.json` and reuses it on the next call; `--overwrite` asks again. The table is `play_eval_report.xlsx`.
+- `compare` writes `pairwise_result.json` with the winner per criterion and the reasons.
+- The key is read only from the environment variable `OPENAI_API_KEY` and is never logged.
 
-## Adding a real judge
+## Known limits
 
-Another provider needs one class with the `JudgeClient` method from
-`judge_client.py` (`complete(criterion, prompt) -> str`), like
-`openai_client.py`, plus one branch in `_create_judge_client` in `cli.py`.
+The judge finds the most visible consistency problems, not all of them, and the number of issues varies a little between calls. Compare plays with `compare`, and use the consistency numbers as a rough signal, not as an absolute score.
 
-## Internal consistency (seventh criterion)
+## Tests
 
-`prompts/internal_consistency_prompt.txt` is not from DramaBench. The play is sent with line numbers (`L123| ...`) and the judge lists contradictions, repeated reveals, repeated text, staging errors and context violations, each with exact quotes. `score` checks the quotes against `play.txt` (`consistency_quotes_near_line_rate`, `consistency_quotes_anywhere_rate`), so invented evidence is visible.
-
-- `judge ... --only internal_consistency` asks only this criterion, `--tag r2` adds a suffix to the answer folder for repeated runs.
+```bash
+uv run pytest
+```

@@ -5,8 +5,6 @@ import time
 
 import httpx
 
-from play_eval.criterion import Criterion
-
 logger = logging.getLogger(__name__)
 
 API_URL = "https://api.openai.com/v1/chat/completions"
@@ -43,11 +41,10 @@ class OpenAIJudgeClient:
         self.http_client = http_client or httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS)
         self.retry_delay_seconds = retry_delay_seconds
 
-    def complete(self, criterion: Criterion, prompt: str) -> str:
+    def complete(self, prompt: str) -> str:
         """Ask the model one prompt and return its answer text.
 
         Args:
-            criterion: The criterion being judged, used for logging only.
             prompt: The full filled prompt.
 
         Returns:
@@ -56,7 +53,7 @@ class OpenAIJudgeClient:
         Raises:
             RuntimeError: If the API keeps failing or returns no answer text.
         """
-        logger.debug("Sending prompt criterion=%s model=%s length=%s", criterion.value, self.model_name, len(prompt))
+        logger.debug("Sending prompt model=%s length=%s", self.model_name, len(prompt))
         request_body = {
             "model": self.model_name,
             "messages": [{"role": "user", "content": prompt}],
@@ -66,8 +63,7 @@ class OpenAIJudgeClient:
 
         usage = response_data.get("usage", {})
         logger.info(
-            "Judge answered criterion=%s model=%s prompt_tokens=%s completion_tokens=%s",
-            criterion.value,
+            "Judge answered model=%s prompt_tokens=%s completion_tokens=%s",
             self.model_name,
             usage.get("prompt_tokens"),
             usage.get("completion_tokens"),
